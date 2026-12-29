@@ -122,6 +122,7 @@ const ACCOUNT: Account = {
   enabled: true,
   oauthProvider: null,
   oauthClientId: "",
+  microsoftMailPath: "imap_smtp",
   hasCredential: true,
   createdAt: "2026-10-01T00:00:00Z",
   updatedAt: "2026-10-01T00:00:00Z",

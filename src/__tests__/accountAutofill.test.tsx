@@ -157,6 +157,7 @@ describe("谷歌应用密钥", () => {
       imap: { host: "imap.gmail.com", port: 993, security: "tls" },
       smtp: { host: "smtp.gmail.com", port: 465, security: "tls" },
       proxy: { mode: "direct" }, color: "", enabled: true, hasCredential: true,
+      microsoftMailPath: "imap_smtp",
       createdAt: "", updatedAt: "",
     };
     render(<AccountForm account={account} onSaved={() => {}} onCancel={() => {}} />);
@@ -218,6 +219,7 @@ describe("常用邮箱自动填", () => {
 
     expect(select("认证方式").value).toBe("oauth2");
     expect(select("OAuth2 服务商").value).toBe("microsoft");
+    expect(select("微软收发方式").value).toBe("graph");
     expect(input("收件服务器").value).toBe("outlook.office365.com");
     expect(screen.getByText(/自动改用 OAuth2 浏览器授权/)).toBeTruthy();
   });

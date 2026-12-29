@@ -11,6 +11,7 @@ import {
   type OAuthAuthorization,
   type OAuthProvider,
   type OAuthStatus,
+  type MicrosoftMailPath,
   type Proxy,
   type Security,
   type ServerConfig,
@@ -35,6 +36,7 @@ interface FormState {
   secret: string;
   oauthProvider: OAuthProvider | "";
   oauthClientId: string;
+  microsoftMailPath: MicrosoftMailPath;
 }
 
 const DEFAULT_SERVERS: { imap: ServerConfig; smtp: ServerConfig } = {
@@ -169,6 +171,7 @@ function emptyForm(): FormState {
     secret: "",
     oauthProvider: "",
     oauthClientId: "",
+    microsoftMailPath: "imap_smtp",
   };
 }
 
@@ -188,6 +191,7 @@ function formFromAccount(account: Account): FormState {
     secret: "",
     oauthProvider: account.oauthProvider ?? "",
     oauthClientId: account.oauthClientId ?? "",
+    microsoftMailPath: account.microsoftMailPath,
   };
 }
 
@@ -207,6 +211,7 @@ function toDraft(form: FormState): AccountDraft {
     enabled: form.enabled,
     oauthProvider: form.authType === "oauth2" && form.oauthProvider !== "" ? form.oauthProvider : undefined,
     oauthClientId: form.authType === "oauth2" ? form.oauthClientId.trim() : "",
+    microsoftMailPath: form.microsoftMailPath,
   };
 }
 
@@ -217,10 +222,15 @@ function validate(form: FormState): string | null {
     return t("OAuth2 登录要先选服务商（Gmail 或 Outlook）");
   }
   if (form.username.trim() === "") return t("请填写登录名（多数邮箱就是完整地址）");
-  if (form.imap.host.trim() === "") return t("请填写收件服务器地址");
-  if (form.smtp.host.trim() === "") return t("请填写发件服务器地址");
-  if (form.imap.port < 1 || form.imap.port > 65535) return t("收件端口要在 1 到 65535 之间");
-  if (form.smtp.port < 1 || form.smtp.port > 65535) return t("发件端口要在 1 到 65535 之间");
+  const graph = form.authType === "oauth2"
+    && form.oauthProvider === "microsoft"
+    && form.microsoftMailPath === "graph";
+  if (!graph) {
+    if (form.imap.host.trim() === "") return t("请填写收件服务器地址");
+    if (form.smtp.host.trim() === "") return t("请填写发件服务器地址");
+    if (form.imap.port < 1 || form.imap.port > 65535) return t("收件端口要在 1 到 65535 之间");
+    if (form.smtp.port < 1 || form.smtp.port > 65535) return t("发件端口要在 1 到 65535 之间");
+  }
   if (form.proxyMode === "custom" && form.proxyId === "") return t("选了「指定代理」就要挑一个具体代理");
   if (form.authType !== "oauth2" && form.id === null && form.secret.trim() === "") {
     return t("请填写授权码");
@@ -386,12 +396,17 @@ export default function AccountForm({
     const nextAuthType: AuthType = switchAuth ? "oauth2" : form.authType;
     const nextOauthProvider: OAuthProvider | "" =
       switchAuth && preset.oauthProvider !== undefined ? preset.oauthProvider : form.oauthProvider;
+    const nextMicrosoftMailPath: MicrosoftMailPath =
+      nextOauthProvider === "microsoft" && form.oauthProvider !== "microsoft"
+        ? "graph"
+        : form.microsoftMailPath;
     const unchanged =
       form.username === nextUsername &&
       sameServerConfig(form.imap, preset.imap) &&
       sameServerConfig(form.smtp, preset.smtp) &&
       form.authType === nextAuthType &&
-      form.oauthProvider === nextOauthProvider;
+      form.oauthProvider === nextOauthProvider &&
+      form.microsoftMailPath === nextMicrosoftMailPath;
     if (unchanged) return;
 
     setForm({
@@ -401,6 +416,7 @@ export default function AccountForm({
       username: nextUsername,
       authType: nextAuthType,
       oauthProvider: nextOauthProvider,
+      microsoftMailPath: nextMicrosoftMailPath,
     });
     setTouched(true);
     setServersEdited(false);
@@ -725,7 +741,16 @@ export default function AccountForm({
                 value={form.oauthProvider}
                 onChange={(event) => {
                   setAuthEdited(true);
-                  patch({ oauthProvider: event.target.value as OAuthProvider | "" });
+                  const oauthProvider = event.target.value as OAuthProvider | "";
+                  patch({
+                    oauthProvider,
+                    microsoftMailPath:
+                      oauthProvider === "microsoft"
+                        ? form.oauthProvider === "microsoft"
+                          ? form.microsoftMailPath
+                          : "graph"
+                        : "imap_smtp",
+                  });
                 }}
               >
                 <option value="">{t("请选择")}</option>
@@ -733,7 +758,23 @@ export default function AccountForm({
                 <option value="microsoft">{t("微软 Outlook")}</option>
               </select>
             </label>
+            {form.oauthProvider === "microsoft" && (
+              <label>
+                {t("微软收发方式")}<select
+                  value={form.microsoftMailPath}
+                  onChange={(event) => patch({ microsoftMailPath: event.target.value as MicrosoftMailPath })}
+                >
+                  <option value="graph">{t("Microsoft Graph（443）")}</option>
+                  <option value="imap_smtp">{t("IMAP / SMTP（原方式）")}</option>
+                </select>
+              </label>
+            )}
           </div>
+          {form.oauthProvider === "microsoft" && form.microsoftMailPath === "graph" && (
+            <p className="hint">
+              {t("Graph 需要同意读取、修改和删除邮件、发信及核对邮箱身份；切换通道后需重新授权。")}
+            </p>
+          )}
           <details className="advanced-settings">
             <summary>{t("高级设置：客户端编号与应用密钥")}</summary>
             <label>

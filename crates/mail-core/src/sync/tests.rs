@@ -69,6 +69,7 @@ fn draft_for(port: u16, email: &str) -> AccountDraft {
         enabled: true,
         oauth_provider: None,
         oauth_client_id: String::new(),
+        microsoft_mail_path: mail_domain::account::MicrosoftMailPath::ImapSmtp,
     }
 }
 

@@ -35,6 +35,7 @@ fn draft() -> AccountDraft {
         enabled: true,
         oauth_provider: None,
         oauth_client_id: String::new(),
+        microsoft_mail_path: mail_domain::account::MicrosoftMailPath::ImapSmtp,
     }
 }
 

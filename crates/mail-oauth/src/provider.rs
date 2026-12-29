@@ -13,6 +13,8 @@ pub enum ProviderKind {
     Gmail,
     /// 微软 Outlook / 企业邮箱。
     Microsoft,
+    /// 微软 Outlook / 企业邮箱，通过 Graph API 调用邮件功能。
+    MicrosoftGraph,
 }
 
 impl ProviderKind {
@@ -21,6 +23,7 @@ impl ProviderKind {
         match self {
             Self::Gmail => "gmail",
             Self::Microsoft => "microsoft",
+            Self::MicrosoftGraph => "microsoft_graph",
         }
     }
 
@@ -29,6 +32,7 @@ impl ProviderKind {
         match value.trim().to_ascii_lowercase().as_str() {
             "gmail" | "google" => Some(Self::Gmail),
             "microsoft" | "outlook" | "office365" | "hotmail" => Some(Self::Microsoft),
+            "microsoft_graph" => Some(Self::MicrosoftGraph),
             _ => None,
         }
     }
@@ -38,6 +42,7 @@ impl ProviderKind {
         match self {
             Self::Gmail => "谷歌 Gmail",
             Self::Microsoft => "微软 Outlook",
+            Self::MicrosoftGraph => "微软 Outlook",
         }
     }
 }
@@ -74,6 +79,12 @@ pub fn provider_meta(kind: ProviderKind) -> ProviderMeta {
                 "offline_access",
             ],
         },
+        ProviderKind::MicrosoftGraph => ProviderMeta {
+            kind,
+            auth_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            token_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            scopes: &["Mail.ReadWrite", "Mail.Send", "User.Read", "offline_access"],
+        },
     }
 }
 
@@ -100,7 +111,7 @@ pub fn default_client_id(kind: ProviderKind) -> Option<String> {
             "YMAIL_GMAIL_CLIENT_ID",
             BUILTIN_GMAIL_CLIENT_ID,
         ),
-        ProviderKind::Microsoft => (
+        ProviderKind::Microsoft | ProviderKind::MicrosoftGraph => (
             option_env!("YMAIL_MICROSOFT_CLIENT_ID"),
             "YMAIL_MICROSOFT_CLIENT_ID",
             BUILTIN_MICROSOFT_CLIENT_ID,
@@ -177,7 +188,11 @@ mod tests {
 
     #[test]
     fn 内置编号能直接支撑授权() {
-        for kind in [ProviderKind::Gmail, ProviderKind::Microsoft] {
+        for kind in [
+            ProviderKind::Gmail,
+            ProviderKind::Microsoft,
+            ProviderKind::MicrosoftGraph,
+        ] {
             let resolved = resolve_client_id(kind, "")
                 .unwrap_or_else(|_| panic!("源码里已经内置了{}编号", kind.display_name()));
             assert!(!resolved.trim().is_empty());
@@ -186,7 +201,11 @@ mod tests {
 
     #[test]
     fn 标识可往返且兼容常见别名() {
-        for kind in [ProviderKind::Gmail, ProviderKind::Microsoft] {
+        for kind in [
+            ProviderKind::Gmail,
+            ProviderKind::Microsoft,
+            ProviderKind::MicrosoftGraph,
+        ] {
             assert_eq!(ProviderKind::parse(kind.as_str()), Some(kind));
         }
         assert_eq!(ProviderKind::parse("Google"), Some(ProviderKind::Gmail));
@@ -231,5 +250,16 @@ mod tests {
             .contains(&"https://outlook.office.com/IMAP.AccessAsUser.All"));
         assert!(meta.scopes.contains(&"https://outlook.office.com/SMTP.Send"));
         assert!(meta.scopes.contains(&"offline_access"));
+    }
+
+    #[test]
+    fn 微软Graph只申请邮件操作与身份核对权限() {
+        let meta = provider_meta(ProviderKind::MicrosoftGraph);
+        assert_eq!(
+            meta.scopes,
+            &["Mail.ReadWrite", "Mail.Send", "User.Read", "offline_access"]
+        );
+        assert_eq!(meta.auth_endpoint, provider_meta(ProviderKind::Microsoft).auth_endpoint);
+        assert_eq!(meta.token_endpoint, provider_meta(ProviderKind::Microsoft).token_endpoint);
     }
 }

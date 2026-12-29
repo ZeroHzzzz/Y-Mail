@@ -9,6 +9,7 @@ use mail_domain::account::AccountDraft;
 use mail_domain::auth::AuthMaterial;
 use mail_domain::error::ConnectionError;
 use mail_domain::proxy::{ProxyRoute, Secret};
+use mail_domain::account::MicrosoftMailPath;
 
 /// 单次自检遇到临时网络问题时最多尝试三次，总重试次数不超过两次。
 const PROBE_ATTEMPTS: u8 = 3;
@@ -26,6 +27,7 @@ pub struct ConnectionReport {
 /// 自检计划：收件与发件服务器的全部参数，外加已经定好的代理路线。
 pub(crate) struct ProbePlan {
     gmail_email: Option<String>,
+    microsoft_graph_email: Option<String>,
     /// 收件服务器探测参数。
     pub imap: mail_imap::ProbeRequest,
     /// 发件服务器探测参数。
@@ -43,6 +45,10 @@ impl ProbePlan {
         let auth = AuthMaterial::for_account(draft.auth_type, secret.clone());
         Self {
             gmail_email: crate::gmail::eligible(draft.auth_type, draft.oauth_provider, &draft.imap.host)
+                .then(|| draft.email.clone()),
+            microsoft_graph_email: (draft.auth_type == mail_domain::AuthType::OAuth2
+                && draft.oauth_provider == Some(mail_domain::OAuthProvider::Microsoft)
+                && draft.microsoft_mail_path == MicrosoftMailPath::Graph)
                 .then(|| draft.email.clone()),
             imap: mail_imap::ProbeRequest {
                 host: draft.imap.host.clone(),
@@ -67,6 +73,21 @@ impl ProbePlan {
 
 /// 执行自检：先收件后发件；只有临时网络问题会重试，最终失败标出环节。
 pub(crate) async fn run(plan: &ProbePlan) -> Result<ConnectionReport, ConnectionError> {
+    if let Some(email) = &plan.microsoft_graph_email {
+        let count = retry_transient(|| async {
+            let mut graph = crate::graph::Graph::new(
+                Secret::new(plan.imap.auth.expose().to_owned()),
+                plan.route.clone(),
+            );
+            graph.verify(email).await
+        })
+        .await
+        .map_err(|error| with_stage("微软 Graph", error))?;
+        return Ok(ConnectionReport {
+            imap_folder_count: count,
+            smtp_mechanism: "Microsoft Graph (443)".into(),
+        });
+    }
     let mut unavailable = None;
     let mut count = None;
     if let Some(email) = &plan.gmail_email {
@@ -180,6 +201,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: mail_domain::account::MicrosoftMailPath::ImapSmtp,
         }
     }
 

@@ -4,7 +4,8 @@
 //! 表里只留引用键（`credential_key`）。
 
 use mail_domain::{
-    Account, AccountDraft, AccountId, AccountProxyMode, AuthType, OAuthProvider, Security, ServerConfig,
+    Account, AccountDraft, AccountId, AccountProxyMode, AuthType, MicrosoftMailPath, OAuthProvider, Security,
+    ServerConfig,
 };
 use rusqlite::OptionalExtension;
 
@@ -17,7 +18,7 @@ const SELECT_ACCOUNT: &str = "SELECT
     imap_host, imap_port, imap_security,
     smtp_host, smtp_port, smtp_security,
     proxy_mode, proxy_id, color, enabled, credential_key, created_at, updated_at,
-    oauth_provider, oauth_client_id
+    oauth_provider, oauth_client_id, microsoft_mail_path
     FROM account";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
@@ -31,6 +32,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
     let enabled: i64 = row.get(14)?;
     let oauth_provider: Option<String> = row.get(18)?;
     let oauth_client_id: String = row.get(19)?;
+    let microsoft_mail_path: String = row.get(20)?;
 
     Ok(Account {
         id: AccountId(row.get(0)?),
@@ -53,6 +55,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
         enabled: enabled != 0,
         oauth_provider: oauth_provider.as_deref().and_then(OAuthProvider::parse),
         oauth_client_id,
+        microsoft_mail_path: MicrosoftMailPath::parse(&microsoft_mail_path).unwrap_or_default(),
         credential_key: row.get(15)?,
         created_at: row.get(16)?,
         updated_at: row.get(17)?,
@@ -116,8 +119,8 @@ impl Store {
                 imap_host, imap_port, imap_security,
                 smtp_host, smtp_port, smtp_security,
                 proxy_mode, proxy_id, color, enabled, credential_key,
-                oauth_provider, oauth_client_id
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                oauth_provider, oauth_client_id, microsoft_mail_path
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             rusqlite::params![
                 draft.display_name,
                 draft.email,
@@ -136,6 +139,7 @@ impl Store {
                 credential_key,
                 draft.oauth_provider.map(|provider| provider.as_str()),
                 draft.oauth_client_id,
+                draft.microsoft_mail_path.as_str(),
             ],
         )?;
         Ok(AccountId(self.conn().last_insert_rowid()))
@@ -155,6 +159,7 @@ impl Store {
                 smtp_host = ?9, smtp_port = ?10, smtp_security = ?11,
                 proxy_mode = ?12, proxy_id = ?13, color = ?14, enabled = ?15,
                 credential_key = ?16, oauth_provider = ?17, oauth_client_id = ?18,
+                microsoft_mail_path = ?19,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
              WHERE id = ?1",
             rusqlite::params![
@@ -176,6 +181,7 @@ impl Store {
                 credential_key,
                 draft.oauth_provider.map(|provider| provider.as_str()),
                 draft.oauth_client_id,
+                draft.microsoft_mail_path.as_str(),
             ],
         )?;
         Ok(changed > 0)
@@ -242,6 +248,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: MicrosoftMailPath::ImapSmtp,
         }
     }
 

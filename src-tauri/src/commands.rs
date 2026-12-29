@@ -18,7 +18,8 @@ use mail_core::{
     StoredAttachment, StoredContact, StoredOutbox, StoredSignature,
 };
 use mail_domain::account::{
-    Account, AccountDraft, AccountId, AccountProxyMode, AuthType, OAuthProvider, Security, ServerConfig,
+    Account, AccountDraft, AccountId, AccountProxyMode, AuthType, MicrosoftMailPath, OAuthProvider, Security,
+    ServerConfig,
 };
 use mail_domain::proxy::{GlobalProxyMode, ProxyConfig, ProxyId, ProxyKind, Secret};
 use serde::{Deserialize, Serialize};
@@ -143,6 +144,33 @@ impl OAuthProviderDto {
         match value {
             OAuthProvider::Gmail => Self::Gmail,
             OAuthProvider::Microsoft => Self::Microsoft,
+        }
+    }
+}
+
+/// 微软邮箱的邮件通道。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MicrosoftMailPathDto {
+    /// IMAP / SMTP。
+    #[default]
+    ImapSmtp,
+    /// Microsoft Graph API。
+    Graph,
+}
+
+impl MicrosoftMailPathDto {
+    fn to_domain(self) -> MicrosoftMailPath {
+        match self {
+            Self::ImapSmtp => MicrosoftMailPath::ImapSmtp,
+            Self::Graph => MicrosoftMailPath::Graph,
+        }
+    }
+
+    fn from_domain(value: MicrosoftMailPath) -> Self {
+        match value {
+            MicrosoftMailPath::ImapSmtp => Self::ImapSmtp,
+            MicrosoftMailPath::Graph => Self::Graph,
         }
     }
 }
@@ -330,6 +358,9 @@ pub struct AccountDraftDto {
     /// OAuth2 客户端编号；密码登录时留空。
     #[serde(default)]
     pub oauth_client_id: String,
+    /// 微软账号邮件通道；旧界面请求缺少时继续使用 IMAP / SMTP。
+    #[serde(default)]
+    pub microsoft_mail_path: MicrosoftMailPathDto,
 }
 
 fn default_enabled() -> bool {
@@ -358,6 +389,7 @@ impl AccountDraftDto {
             enabled: self.enabled,
             oauth_provider: self.oauth_provider.map(OAuthProviderDto::to_domain),
             oauth_client_id: self.oauth_client_id.clone(),
+            microsoft_mail_path: self.microsoft_mail_path.to_domain(),
         })
     }
 }
@@ -390,6 +422,8 @@ pub struct AccountDto {
     pub oauth_provider: Option<OAuthProviderDto>,
     /// OAuth2 客户端编号；密码登录时为空串。
     pub oauth_client_id: String,
+    /// 微软账号邮件通道。
+    pub microsoft_mail_path: MicrosoftMailPathDto,
     /// 系统凭据管理器里是否已有凭据。
     pub has_credential: bool,
     /// 创建时间（UTC）。
@@ -413,6 +447,7 @@ impl AccountDto {
             enabled: account.enabled,
             oauth_provider: account.oauth_provider.map(OAuthProviderDto::from_domain),
             oauth_client_id: account.oauth_client_id.clone(),
+            microsoft_mail_path: MicrosoftMailPathDto::from_domain(account.microsoft_mail_path),
             has_credential: account.credential_key.is_some(),
             created_at: account.created_at.clone(),
             updated_at: account.updated_at.clone(),

@@ -12,7 +12,9 @@ use std::sync::Mutex as StdMutex;
 use std::time::{Duration, Instant};
 
 use mail_ai::normalize_base_url;
-use mail_domain::account::{AccountDraft, AccountProxyMode, AuthType, OAuthProvider, Security, ServerConfig};
+use mail_domain::account::{
+    AccountDraft, AccountProxyMode, AuthType, MicrosoftMailPath, OAuthProvider, Security, ServerConfig,
+};
 use mail_domain::proxy::{GlobalProxyMode, Secret};
 use mail_store::{
     AccountImport, AiFunction, AiModelMapImport, AiProviderImport, AiProviderKind, AiThinkingLevel,
@@ -620,6 +622,13 @@ pub struct SnapshotAccount {
     pub oauth_provider: Option<String>,
     /// OAuth2 客户端编号。
     pub oauth_client_id: String,
+    /// 微软账号邮件通道；旧设置包缺少此字段时继续使用 IMAP / SMTP。
+    #[serde(default = "default_microsoft_mail_path")]
+    pub microsoft_mail_path: String,
+}
+
+fn default_microsoft_mail_path() -> String {
+    MicrosoftMailPath::ImapSmtp.as_str().to_string()
 }
 
 /// 账号级代理策略的对外表示。
@@ -797,6 +806,7 @@ impl MailEngine {
                     .oauth_provider
                     .map(|provider| provider.as_str().to_string()),
                 oauth_client_id: account.oauth_client_id.clone(),
+                microsoft_mail_path: account.microsoft_mail_path.as_str().to_string(),
             });
         }
 
@@ -1069,6 +1079,8 @@ fn draft_from_snapshot(account: &SnapshotAccount) -> AccountDraft {
         enabled: account.enabled,
         oauth_provider: account.oauth_provider.as_deref().and_then(OAuthProvider::parse),
         oauth_client_id: account.oauth_client_id.clone(),
+        microsoft_mail_path: MicrosoftMailPath::parse(&account.microsoft_mail_path)
+            .unwrap_or_default(),
     }
 }
 
@@ -1467,6 +1479,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: MicrosoftMailPath::ImapSmtp,
         }
     }
 

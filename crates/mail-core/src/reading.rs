@@ -248,6 +248,12 @@ impl MailEngine {
                 "这封邮件缺少文件夹信息，无法读取正文".to_string(),
             ));
         }
+        if let Some((mut graph, id)) = self
+            .graph_for_message(location.account_id, location.message_id)
+            .await?
+        {
+            return Ok(graph.raw(&id).await?);
+        }
         if let Some((mut gmail, id)) = self
             .gmail_for_message(location.account_id, location.message_id)
             .await?
@@ -718,6 +724,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: mail_domain::account::MicrosoftMailPath::ImapSmtp,
         };
         let account_id = store.insert_account(&draft, None).expect("插账号").0;
         let folder_id = store

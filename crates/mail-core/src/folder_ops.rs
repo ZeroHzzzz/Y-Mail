@@ -59,6 +59,16 @@ fn split_parent(path: &str, delimiter: &str) -> (Option<String>, String) {
 }
 
 impl MailEngine {
+    fn ensure_imap_folder_management(&self, account_id: i64) -> Result<(), EngineError> {
+        let account = self.get_account(mail_domain::AccountId(account_id))?;
+        if crate::graph::enabled(&account) {
+            return Err(EngineError::BadRequest(
+                "Microsoft Graph 通道暂不支持文件夹新建、重命名或删除；切回 IMAP / SMTP 后可用".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// 在指定账号下新建文件夹。
     ///
     /// `parent_folder_id` 为 None 表示建在账号根下，否则建在它下面。
@@ -120,6 +130,7 @@ impl MailEngine {
             Some(parent) => format!("{parent}{delimiter}{name}"),
             None => name.to_string(),
         };
+        self.ensure_imap_folder_management(account_id)?;
         {
             let store = lock_store(&self.store);
             if store.get_folder(account_id, &target_full)?.is_some() {
@@ -188,6 +199,7 @@ impl MailEngine {
             Some(parent) => format!("{parent}{delimiter}{new_name}"),
             None => new_name.to_string(),
         };
+        self.ensure_imap_folder_management(account_id)?;
 
         {
             let store = lock_store(&self.store);
@@ -237,6 +249,7 @@ impl MailEngine {
             (folder.account_id, folder.delimiter.clone(), server_path)
         };
 
+        self.ensure_imap_folder_management(account_id)?;
         let mut client = self.connect_client(account_id).await?;
         let folders = client.list_folders().await?;
         if !delimiter.is_empty() {
@@ -313,6 +326,15 @@ impl MailEngine {
             (location.account_id, location.folder_path, location.uid, trash)
         };
 
+        if let Some((mut graph, id)) = self.graph_for_message(account_id, message_id).await? {
+            graph.delete(&id, permanent).await?;
+            let store = lock_store(&self.store);
+            store.remove_gmail_message(account_id, &id)?;
+            if store.message_location(message_id)?.is_some() {
+                store.delete_message(message_id)?;
+            }
+            return Ok(());
+        }
         if let Some((mut gmail, id)) = self.gmail_for_message(account_id, message_id).await? {
             gmail.delete(&id, permanent).await?;
             let store = lock_store(&self.store);

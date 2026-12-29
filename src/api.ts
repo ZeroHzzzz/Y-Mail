@@ -17,6 +17,9 @@ export type AuthType = "password" | "oauth2";
 /** OAuth2 服务商。 */
 export type OAuthProvider = "gmail" | "microsoft";
 
+/** 微软邮箱的邮件通道。 */
+export type MicrosoftMailPath = "imap_smtp" | "graph";
+
 /** 传输加密方式。 */
 export type Security = "tls" | "starttls" | "plain";
 
@@ -57,6 +60,7 @@ export interface AccountDraft {
   oauthProvider?: OAuthProvider;
   /** OAuth2 客户端编号；密码登录不传。 */
   oauthClientId?: string;
+  microsoftMailPath?: MicrosoftMailPath;
 }
 
 /** 已保存的账号；不含凭据本体。 */
@@ -75,6 +79,7 @@ export interface Account {
   oauthProvider: OAuthProvider | null;
   /** OAuth2 客户端编号；密码登录为空串。 */
   oauthClientId: string;
+  microsoftMailPath: MicrosoftMailPath;
   hasCredential: boolean;
   createdAt: string;
   updatedAt: string;

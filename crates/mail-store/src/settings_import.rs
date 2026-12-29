@@ -419,6 +419,7 @@ impl Store {
                         smtp_host = ?9, smtp_port = ?10, smtp_security = ?11,
                         proxy_mode = ?12, proxy_id = ?13, color = ?14, enabled = ?15,
                         credential_key = ?16, oauth_provider = ?17, oauth_client_id = ?18,
+                        microsoft_mail_path = ?19,
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                      WHERE id = ?1",
                     rusqlite::params![
@@ -440,6 +441,7 @@ impl Store {
                         key,
                         draft.oauth_provider.map(|provider| provider.as_str()),
                         draft.oauth_client_id,
+                        draft.microsoft_mail_path.as_str(),
                     ],
                 )?;
                 Ok(found.id)
@@ -451,8 +453,8 @@ impl Store {
                         imap_host, imap_port, imap_security,
                         smtp_host, smtp_port, smtp_security,
                         proxy_mode, proxy_id, color, enabled, credential_key,
-                        oauth_provider, oauth_client_id
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                        oauth_provider, oauth_client_id, microsoft_mail_path
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
                     rusqlite::params![
                         draft.display_name,
                         draft.email,
@@ -471,6 +473,7 @@ impl Store {
                         credential_key,
                         draft.oauth_provider.map(|provider| provider.as_str()),
                         draft.oauth_client_id,
+                        draft.microsoft_mail_path.as_str(),
                     ],
                 )?;
                 Ok(AccountId(tx.last_insert_rowid()))
@@ -734,6 +737,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: mail_domain::account::MicrosoftMailPath::ImapSmtp,
         }
     }
 

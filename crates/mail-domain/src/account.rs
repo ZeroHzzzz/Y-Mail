@@ -84,6 +84,33 @@ impl OAuthProvider {
     }
 }
 
+/// 微软邮箱的邮件收发通道。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MicrosoftMailPath {
+    /// IMAP / SMTP。
+    #[default]
+    ImapSmtp,
+    /// Microsoft Graph API。
+    Graph,
+}
+
+impl MicrosoftMailPath {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ImapSmtp => "imap_smtp",
+            Self::Graph => "graph",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "imap_smtp" | "imap" | "smtp" => Some(Self::ImapSmtp),
+            "graph" => Some(Self::Graph),
+            _ => None,
+        }
+    }
+}
+
 /// 传输加密方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Security {
@@ -217,6 +244,8 @@ pub struct AccountDraft {
     /// OAuth2 客户端编号；留空表示用软件内置的开发者编号，只有自备应用时才需要填。
     /// 密码登录时留空。
     pub oauth_client_id: String,
+    /// 微软账号的收发通道；原有账号默认保留 IMAP / SMTP。
+    pub microsoft_mail_path: MicrosoftMailPath,
 }
 
 impl AccountDraft {
@@ -234,12 +263,19 @@ impl AccountDraft {
             problems.push("登录名不能为空".to_string());
         }
 
-        self.imap.validate("收件服务器", &mut problems);
-        self.smtp.validate("发件服务器", &mut problems);
+        if self.microsoft_mail_path != MicrosoftMailPath::Graph {
+            self.imap.validate("收件服务器", &mut problems);
+            self.smtp.validate("发件服务器", &mut problems);
+        }
 
         // 客户端编号可以留空：留空表示用软件内置的开发者编号，授权时再解析。
         if self.auth_type == AuthType::OAuth2 && self.oauth_provider.is_none() {
             problems.push("OAuth2 账号需要选择服务商".to_string());
+        }
+        if self.microsoft_mail_path == MicrosoftMailPath::Graph
+            && (self.auth_type != AuthType::OAuth2 || self.oauth_provider != Some(OAuthProvider::Microsoft))
+        {
+            problems.push("Microsoft Graph 只能用于微软 OAuth2 账号".to_string());
         }
 
         if problems.is_empty() {
@@ -286,6 +322,8 @@ pub struct Account {
     pub oauth_provider: Option<OAuthProvider>,
     /// OAuth2 客户端编号；密码登录或使用软件内置编号时为空串。
     pub oauth_client_id: String,
+    /// 微软账号的收发通道。
+    pub microsoft_mail_path: MicrosoftMailPath,
     /// 系统凭据管理器里的引用键；未保存凭据时为 `None`。
     pub credential_key: Option<String>,
     /// 创建时间（UTC）。
@@ -309,6 +347,7 @@ impl Account {
             enabled: self.enabled,
             oauth_provider: self.oauth_provider,
             oauth_client_id: self.oauth_client_id.clone(),
+            microsoft_mail_path: self.microsoft_mail_path,
         }
     }
 }
@@ -334,7 +373,9 @@ impl fmt::Display for AccountId {
 
 #[cfg(test)]
 mod tests {
-    use super::{AccountDraft, AccountProxyMode, AuthType, OAuthProvider, Security, ServerConfig};
+    use super::{
+        AccountDraft, AccountProxyMode, AuthType, MicrosoftMailPath, OAuthProvider, Security, ServerConfig,
+    };
 
     fn draft() -> AccountDraft {
         AccountDraft {
@@ -357,6 +398,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: MicrosoftMailPath::ImapSmtp,
         }
     }
 
@@ -426,5 +468,16 @@ mod tests {
         oauth.oauth_provider = Some(OAuthProvider::Gmail);
         oauth.oauth_client_id = String::new();
         oauth.validate().expect("编号留空时应用软件内置的编号，不该拦");
+    }
+
+    #[test]
+    fn Graph 通道只允许微软 OAuth2 账号() {
+        let mut oauth = draft();
+        oauth.auth_type = AuthType::OAuth2;
+        oauth.oauth_provider = Some(OAuthProvider::Microsoft);
+        oauth.microsoft_mail_path = MicrosoftMailPath::Graph;
+        oauth.validate().expect("微软 Graph 草稿应通过");
+        oauth.oauth_provider = Some(OAuthProvider::Gmail);
+        assert!(oauth.validate().is_err());
     }
 }

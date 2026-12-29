@@ -13,7 +13,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use mail_domain::account::{Account, AccountDraft, AccountId, AuthType, OAuthProvider};
+use mail_domain::account::{
+    Account, AccountDraft, AccountId, AuthType, MicrosoftMailPath, OAuthProvider,
+};
 use mail_domain::proxy::Secret;
 use mail_oauth::{
     bind_loopback, build_authorize_request, exchange_code_at_with_client, exchange_code_with_client,
@@ -353,7 +355,7 @@ impl MailEngine {
         if draft.auth_type != AuthType::OAuth2 {
             return Err(EngineError::BadRequest("该账号不是 OAuth2 登录方式".to_string()));
         }
-        let kind = provider_kind(draft.oauth_provider)?;
+        let kind = provider_kind(draft.oauth_provider, draft.microsoft_mail_path)?;
         // 用户没填编号就用软件内置的；内置也没有才报错，提示里指明去哪儿填。
         let client_id = resolve_client_id(kind, &draft.oauth_client_id).map_err(from_oauth)?;
         let mut client_secret = client_secret
@@ -499,8 +501,8 @@ pub(crate) async fn active_secret_with(
     let refresh_token = bundle.refresh_token.clone().ok_or(ResolveError::ReauthRequired)?;
     let route = crate::proxies::resolve_route_with(store, secrets, account.proxy)
         .map_err(|error| ResolveError::Failed(error.to_string()))?;
-    let kind =
-        provider_kind(account.oauth_provider).map_err(|error| ResolveError::Failed(error.to_string()))?;
+    let kind = provider_kind(account.oauth_provider, account.microsoft_mail_path)
+        .map_err(|error| ResolveError::Failed(error.to_string()))?;
     // 老账号可能没存编号（用软件内置编号授权时），这里同样按内置编号兜底；
     // 不然令牌一到期就再也刷新不了，只能重新授权。
     let client_id = resolve_client_id(kind, &account.oauth_client_id)
@@ -574,10 +576,16 @@ fn oauth_app_secret_key(kind: ProviderKind, client_id: &str) -> String {
 }
 
 /// 把授权服务商从账号字段翻译成协议层枚举。
-fn provider_kind(provider: Option<OAuthProvider>) -> Result<ProviderKind, EngineError> {
+fn provider_kind(
+    provider: Option<OAuthProvider>,
+    microsoft_mail_path: MicrosoftMailPath,
+) -> Result<ProviderKind, EngineError> {
     match provider {
         Some(OAuthProvider::Gmail) => Ok(ProviderKind::Gmail),
-        Some(OAuthProvider::Microsoft) => Ok(ProviderKind::Microsoft),
+        Some(OAuthProvider::Microsoft) => Ok(match microsoft_mail_path {
+            MicrosoftMailPath::ImapSmtp => ProviderKind::Microsoft,
+            MicrosoftMailPath::Graph => ProviderKind::MicrosoftGraph,
+        }),
         None => Err(EngineError::BadRequest(
             "OAuth2 账号需要先选择服务商（Gmail 或 Outlook）".to_string(),
         )),
@@ -642,6 +650,7 @@ mod tests {
             enabled: true,
             oauth_provider: Some(OAuthProvider::Gmail),
             oauth_client_id: "client-test".to_string(),
+            microsoft_mail_path: MicrosoftMailPath::ImapSmtp,
         }
     }
 

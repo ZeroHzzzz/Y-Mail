@@ -172,6 +172,9 @@ async fn session(ctx: &Arc<WorkerContext>, attempt: &mut u32) -> Result<(), Fail
 
 async fn dispatch(ctx: &Arc<WorkerContext>, mut attempt: Option<&mut u32>) -> Result<(), Failure> {
     let account = load_account(ctx)?;
+    if crate::graph::enabled(&account) {
+        return super::graph::run(ctx, &account, attempt).await;
+    }
     let active = super::gmail::active(ctx)?;
     let mut unavailable = None;
     if crate::gmail::enabled(&account) {
@@ -342,8 +345,11 @@ pub(super) async fn flush_pending(ctx: &Arc<WorkerContext>, client: &mut ImapCli
 
 /// 单独开一次连接把待同步红旗写回服务器（界面点红旗后立刻用）。
 pub(super) async fn flush_flags(ctx: &Arc<WorkerContext>) -> Result<(), Failure> {
+    let account = load_account(ctx)?;
+    if crate::graph::enabled(&account) {
+        return super::graph::flush(ctx, &account).await;
+    }
     if super::gmail::active(ctx)? {
-        let account = load_account(ctx)?;
         return super::gmail::flush(ctx, &account).await;
     }
     let pending = {
@@ -354,7 +360,6 @@ pub(super) async fn flush_flags(ctx: &Arc<WorkerContext>) -> Result<(), Failure>
         return Ok(());
     }
 
-    let account = load_account(ctx)?;
     let secret = load_secret(ctx, &account).await?;
     let route = resolve_route_with(&ctx.store, ctx.secrets.as_ref(), account.proxy)
         .map_err(|error| Failure::internal(&format!("选择代理失败：{error}")))?;

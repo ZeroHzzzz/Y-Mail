@@ -31,6 +31,7 @@ function account(id: number, displayName: string): Account {
     enabled: true,
     oauthProvider: null,
     oauthClientId: "",
+    microsoftMailPath: "imap_smtp",
     hasCredential: true,
     createdAt: "2026-10-21T00:00:00Z",
     updatedAt: "2026-10-21T00:00:00Z",

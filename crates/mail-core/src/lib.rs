@@ -14,6 +14,7 @@ pub mod download;
 pub mod engine;
 pub mod folder_ops;
 mod gmail;
+mod graph;
 pub mod inbox;
 pub mod mcp;
 pub mod oauth;

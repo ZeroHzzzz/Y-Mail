@@ -327,6 +327,21 @@ impl MailEngine {
         };
         let route = resolve_route_with(&self.store, self.secrets(), account.proxy)
             .map_err(|error| (format!("选择代理失败：{error}"), false))?;
+        if crate::graph::enabled(&account) {
+            let mut graph = crate::graph::Graph::new(secret.clone(), route);
+            graph
+                .verify(&account.email)
+                .await
+                .map_err(|error| (error.message, false))?;
+            let built = build_message(&outgoing).map_err(|error| (format!("邮件组装失败：{error}"), false))?;
+            graph.submit(&built.raw).await.map_err(|message| (message, false))?;
+            return Ok((
+                SendReport {
+                    accepted_recipients: built.recipients.len(),
+                },
+                true,
+            ));
+        }
         if crate::gmail::enabled(&account) && account.smtp.host.eq_ignore_ascii_case("smtp.gmail.com") {
             let mut api = crate::gmail::Gmail::new(secret.clone(), route.clone());
             match api.verify(&account.email).await {
@@ -781,6 +796,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: mail_domain::account::MicrosoftMailPath::ImapSmtp,
         };
         let account_id = store.insert_account(&draft, None).expect("插账号").0;
         let folder_id = store

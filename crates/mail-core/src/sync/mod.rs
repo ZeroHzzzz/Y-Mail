@@ -5,6 +5,7 @@
 
 pub(crate) mod fetcher;
 mod gmail;
+mod graph;
 pub(crate) mod state;
 pub(crate) mod worker;
 

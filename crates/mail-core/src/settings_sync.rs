@@ -1606,6 +1606,7 @@ mod tests {
             enabled: true,
             oauth_provider: None,
             oauth_client_id: String::new(),
+            microsoft_mail_path: MicrosoftMailPath::ImapSmtp,
         };
         let remote_proxy = ProxyConfig {
             id: None,

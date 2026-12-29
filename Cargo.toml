@@ -20,7 +20,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.13"
+version = "0.4.14"
 edition = "2021"
 license = "MIT"
 authors = ["Y-Mail"]
@@ -67,7 +67,8 @@ argon2 = "0.5"
 zeroize = "1"
 winreg = "0.55"
 notify-rust = "4.18"
-keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
+# 后端特性在 mail-core 里按平台开启。
+keyring = { version = "3.6", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
